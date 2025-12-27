@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
+  <title>Happy Valentine's Day</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Pinyon+Script&family=Times+New+Roman&display=swap" rel="stylesheet">
+  
+  <!-- Babel for on-the-fly JSX compilation -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    body {
+      margin: 0;
+      background-color: #000;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+
+  <!-- Import Map: Explicitly pinning React 18.2.0 to avoid version conflicts -->
+  <script type="importmap">
+  {
+    "imports": {
+      "react": "https://esm.sh/react@18.2.0",
+      "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+      "three": "https://esm.sh/three@0.160.0",
+      "three/examples/jsm/": "https://esm.sh/three@0.160.0/examples/jsm/",
+      "@mediapipe/tasks-vision": "https://esm.sh/@mediapipe/tasks-vision@0.10.8"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+
+  <!-- Main Application Script -->
+  <script type="text/babel" data-type="module">
+    import React, { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import * as THREE from 'three';
+    import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+    import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+    import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+    import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
+
+    // ----------------------------------------------------------------------
+    // CONSTANTS & CONFIG
+    // ----------------------------------------------------------------------
+    const isMobile = window.innerWidth < 768;
+
+    const CONFIG = {
+      colors: {
+        gold: 0xff0000, 
+        cream: 0xffaaaa, 
+        green: 0x660000, 
+        red: 0xff0000,   
+        white: 0xffcccc  
+      },
+      particleCount: isMobile ? 3000 : 6000,
+      dustCount: isMobile ? 2000 : 4000, // High count for snow/dust
+      maxRadius: isMobile ? 10 : 15, 
+      height: isMobile ? 28 : 38
+    };
+
+    // ----------------------------------------------------------------------
+    // "TYPES" (Javascript Constants representing Enums)
+    // ----------------------------------------------------------------------
+    // Defining AppMode as a simple object to avoid ReferenceErrors with Babel Enums
+    const AppMode = {
+      TREE: 'TREE',
+      SCATTER: 'SCATTER',
+      FOCUS: 'FOCUS'
+    };
+
+    // ----------------------------------------------------------------------
+    // COMPONENT: UIOverlay
+    // ----------------------------------------------------------------------
+    const UIOverlay = ({ isLoading, isHidden, onUpload, onUpdateText }) => {
+      const fileInputRef = useRef(null);
+      const audioInputRef = useRef(null);
+      const audioRef = useRef(null);
+      
+      const [showModal, setShowModal] = useState(false);
+      const [line1, setLine1] = useState("LOVE");
+      const [line2, setLine2] = useState("YOU");
+      const [title, setTitle] = useState("Happy Valentine's Day");
+      const [hasMusic, setHasMusic] = useState(false);
+      const [isMusicPlaying, setIsMusicPlaying] = useState(false);
+
+      useEffect(() => {
+        return () => {
+          if (audioRef.current) {
+            audioRef.current.pause();
+            audioRef.current.src = '';
+          }
+        };
+      }, []);
+
+      const handleFileChange = (e) => {
+        if (e.target.files && e.target.files[0]) {
+          onUpload(e.target.files[0]);
+          e.target.value = '';
+        }
+      };
+
+      const handleAudioChange = (e) => {
+        if (e.target.files && e.target.files[0]) {
+          const file = e.target.files[0];
+          const url = URL.createObjectURL(file);
+          
+          if (!audioRef.current) {
+            audioRef.current = new Audio(url);
+            audioRef.current.loop = true;
+          } else {
+            audioRef.current.src = url;
+          }
+          
+          audioRef.current.play()
+            .then(() => {
+              setIsMusicPlaying(true);
+              setHasMusic(true);
+            })
+            .catch(err => console.error("Playback failed", err));
+            
+          e.target.value = '';
+        }
+      };
+
+      const triggerUpload = () => {
+        fileInputRef.current?.click();
+      };
+
+      const triggerAudioUpload = () => {
+        audioInputRef.current?.click();
+      };
+
+      const toggleMusic = () => {
+        if (audioRef.current) {
+          if (isMusicPlaying) {
+            audioRef.current.pause();
+            setIsMusicPlaying(false);
+          } else {
+            audioRef.current.play();
+            setIsMusicPlaying(true);
+          }
+        }
+      };
+
+      const handleSaveText = () => {
+        onUpdateText(line1, line2);
+        setShowModal(false);
+      };
+
+      if (isLoading) {
+        return (
+          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black transition-opacity duration-1000">
+            <div className="mb-5 h-10 w-10 animate-spin rounded-full border-4 border-red-600/30 border-t-red-600"></div>
+            <div className="font-[Cinzel] text-sm tracking-[4px] text-red-600">
+              LOADING LOVE
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div 
+          className="pointer-events-none fixed inset-0 z-10 flex flex-col items-center"
+        >
+          {/* Title */}
+          <h1 
+            style={{ fontFamily: "'Pinyon Script', cursive" }}
+            className="mt-10 w-full px-4 text-center text-5xl font-normal tracking-normal text-[#ff0000] opacity-100 drop-shadow-[0_0_25px_rgba(255,0,0,0.8)] sm:text-8xl"
+          >
+            {title}
+          </h1>
+
+          {/* Controls */}
+          <div className={`absolute bottom-2 flex w-auto min-w-[200px] flex-col items-center gap-1 sm:bottom-4 transition-opacity duration-500 ${isHidden ? 'opacity-0 pointer-events-none' : 'opacity-100 pointer-events-auto'}`}>
+            <div className="flex flex-col gap-1 sm:flex-row sm:gap-2">
+              <button
+                onClick={triggerUpload}
+                className="group w-full rounded-sm border border-red-600 bg-black/40 px-3 py-1 font-[Cinzel] text-[9px] uppercase tracking-[0.1em] text-red-500 backdrop-blur-md transition-all duration-300 hover:bg-red-600/20 hover:text-red-400 hover:shadow-[0_0_15px_rgba(255,0,0,0.6)] sm:text-[10px]"
+              >
+                Add Memories
+              </button>
+              
+              <button
+                onClick={() => setShowModal(true)}
+                className="group w-full rounded-sm border border-red-600 bg-black/40 px-3 py-1 font-[Cinzel] text-[9px] uppercase tracking-[0.1em] text-red-500 backdrop-blur-md transition-all duration-300 hover:bg-red-600/20 hover:text-red-400 hover:shadow-[0_0_15px_rgba(255,0,0,0.6)] sm:text-[10px]"
+              >
+                Customize Text
+              </button>
+
+              <button
+                onClick={triggerAudioUpload}
+                className="group w-full rounded-sm border border-red-600 bg-black/40 px-3 py-1 font-[Cinzel] text-[9px] uppercase tracking-[0.1em] text-red-500 backdrop-blur-md transition-all duration-300 hover:bg-red-600/20 hover:text-red-400 hover:shadow-[0_0_15px_rgba(255,0,0,0.6)] sm:text-[10px]"
+              >
+                {hasMusic ? 'Change Music' : 'Add Music'}
+              </button>
+            </div>
+            
+            {hasMusic && (
+              <button 
+                onClick={toggleMusic} 
+                className="pointer-events-auto mt-0.5 font-[Cinzel] text-[9px] font-bold tracking-[0.2em] text-red-500 drop-shadow-md transition-colors hover:text-red-300 sm:text-[10px]"
+              >
+                {isMusicPlaying ? 'PAUSE MUSIC' : 'RESUME MUSIC'}
+              </button>
+            )}
+            
+            <div className="text-center text-[9px] tracking-widest text-red-200/60 drop-shadow-md mt-0.5">
+              <span className="md:hidden">Double Tap to Hide Controls</span>
+              <span className="hidden md:inline">Double Click to Hide Controls</span>
+            </div>
+          </div>
+
+          <input
+            type="file"
+            ref={fileInputRef}
+            className="hidden"
+            accept="image/*"
+            onChange={handleFileChange}
+          />
+          
+          <input
+            type="file"
+            ref={audioInputRef}
+            className="hidden"
+            accept="audio/*"
+            onChange={handleAudioChange}
+          />
+
+          {/* Edit Modal */}
+          {showModal && (
+            <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
+              <div className="w-full max-w-sm transform border border-red-900 bg-black/90 p-8 shadow-[0_0_40px_rgba(200,0,0,0.3)] transition-all">
+                <h2 className="mb-6 text-center font-[Cinzel] text-xl tracking-widest text-red-500">
+                  Customize Text
+                </h2>
+                
+                <div className="flex flex-col gap-4">
+                  <div className="space-y-1">
+                    <label className="text-xs uppercase tracking-wider text-red-800">Main Title</label>
+                    <input 
+                      type="text" 
+                      maxLength={40}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      className="w-full border-b border-red-900 bg-transparent py-2 text-center font-[Cinzel] text-lg text-red-100 focus:border-red-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <label className="text-xs uppercase tracking-wider text-red-800">Card Line 1</label>
+                      <input 
+                        type="text" 
+                        maxLength={10}
+                        value={line1}
+                        onChange={(e) => setLine1(e.target.value)}
+                        className="w-full border-b border-red-900 bg-transparent py-2 text-center font-[Cinzel] text-lg text-red-100 focus:border-red-500 focus:outline-none"
+                      />
+                    </div>
+                    
+                    <div className="space-y-1">
+                      <label className="text-xs uppercase tracking-wider text-red-800">Card Line 2</label>
+                      <input 
+                        type="text" 
+                        maxLength={10}
+                        value={line2}
+                        onChange={(e) => setLine2(e.target.value)}
+                        className="w-full border-b border-red-900 bg-transparent py-2 text-center font-[Cinzel] text-lg text-red-100 focus:border-red-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex gap-3">
+                    <button 
+                      onClick={() => setShowModal(false)}
+                      className="flex-1 border border-red-900 py-2 font-[Cinzel] text-xs tracking-widest text-red-800 transition-colors hover:border-red-700 hover:text-red-600"
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      onClick={handleSaveText}
+                      className="flex-1 bg-red-900/30 border border-red-600 py-2 font-[Cinzel] text-xs tracking-widest text-red-100 shadow-[0_0_15px_rgba(255,0,0,0.4)] transition-all hover:bg-red-800/50 hover:shadow-[0_0_20px_rgba(255,0,0,0.6)]"
+                    >
+                      Update
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    // ----------------------------------------------------------------------
+    // CLASSES: Particle Logic
+    // ----------------------------------------------------------------------
+    class InstancedParticle {
+      constructor(type, meshName, index) {
+        this.type = type;
+        this.meshName = meshName;
+        this.index = index;
+        this.targetPos = new THREE.Vector3();
+        this.currentPos = new THREE.Vector3().random().subScalar(0.5).multiplyScalar(100);
+        this.velocity = new THREE.Vector3().random().subScalar(0.5).multiplyScalar(0.02);
+        this.t = Math.random();
+        this.angleOffset = Math.random() * Math.PI * 2;
+        this.baseScale = 0.5 + Math.random() * 0.5; 
+        this.currentScale = 0.01;
+        this.rotX = Math.random() * Math.PI;
+        this.rotY = Math.random() * Math.PI;
+        this.rotZ = Math.random() * Math.PI;
+        this.radiusMulti = 0.7 + 0.6 * Math.random();
+        this.heartIndex = index % 3;
+      }
+    }
+
+    class PhotoParticleImpl {
+      constructor(mesh) {
+        this.type = 'PHOTO';
+        this.mesh = mesh;
+        this.targetPos = new THREE.Vector3();
+        this.currentPos = new THREE.Vector3().random().subScalar(0.5).multiplyScalar(100);
+        this.velocity = new THREE.Vector3().random().subScalar(0.5).multiplyScalar(0.02);
+        this.mesh.position.copy(this.currentPos);
+        this.t = Math.random();
+        this.angleOffset = Math.random() * Math.PI * 2;
+        this.baseScale = mesh.scale.x;
+      }
+
+      update(delta, time, mode, focusTarget) {
+        this.currentPos.lerp(this.targetPos, delta * 2.0);
+        this.mesh.position.copy(this.currentPos);
+
+        if (mode === AppMode.SCATTER) {
+          this.mesh.rotation.x += this.velocity.x;
+          this.mesh.rotation.y += this.velocity.y;
+        } else if (mode === AppMode.FOCUS && this === focusTarget) {
+          this.mesh.lookAt(0, 2, 50); 
+        } else {
+          // Gentle floating rotation
+          this.mesh.rotation.y = Math.sin(time * 0.5) * 0.2;
+          this.mesh.rotation.x = Math.cos(time * 0.3) * 0.1;
+        }
+
+        let targetScale = this.baseScale;
+        if (mode === AppMode.FOCUS) {
+          if (this === focusTarget) {
+            targetScale = 4.5;
+          } else {
+            targetScale = this.baseScale * 0.5;
+          }
+        }
+        const s = this.mesh.scale.x + (targetScale - this.mesh.scale.x) * (delta * 2);
+        this.mesh.scale.setScalar(s);
+      }
+    }
+
+    // ----------------------------------------------------------------------
+    // THREE.JS HELPERS
+    // ----------------------------------------------------------------------
+    const createSnowTexture = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64; canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return new THREE.CanvasTexture(canvas);
+      
+      const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(255, 200, 200, 1.0)'); 
+      grad.addColorStop(0.4, 'rgba(255, 100, 100, 0.5)'); 
+      grad.addColorStop(1, 'rgba(100, 0, 0, 0)'); 
+      
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      
+      const tex = new THREE.CanvasTexture(canvas);
+      return tex;
+    };
+
+    const createDefaultPhotoTexture = (line1, line2) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return new THREE.CanvasTexture(canvas);
+      ctx.fillStyle = '#1a0505'; 
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = '#ff0000'; 
+      ctx.lineWidth = 20;
+      ctx.strokeRect(10, 10, 492, 492);
+      ctx.font = 'bold 60px Cinzel';
+      ctx.fillStyle = '#ff3333'; 
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(line1, 256, 220);
+      ctx.fillText(line2, 256, 292);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const createHeartGeometry = () => {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.bezierCurveTo(-0.5, 0.5, -1, 1, -1, 1.5);
+      shape.bezierCurveTo(-1, 2.5, -0.5, 3, 0, 2.5);
+      shape.bezierCurveTo(0.5, 3, 1, 2.5, 1, 1.5);
+      shape.bezierCurveTo(1, 1, 0.5, 0.5, 0, 0);
+      
+      const geometry = new THREE.ExtrudeGeometry(shape, { 
+        depth: 0.4, 
+        bevelEnabled: true, 
+        bevelSegments: 3, 
+        bevelSize: 0.05, 
+        bevelThickness: 0.05 
+      });
+      
+      geometry.center();
+      geometry.scale(0.25, 0.25, 0.25); 
+      return geometry;
+    };
+
+    // ----------------------------------------------------------------------
+    // COMPONENT: HolographicTree
+    // ----------------------------------------------------------------------
+    const HolographicTree = forwardRef(({ onLoadComplete }, ref) => {
+      const containerRef = useRef(null);
+      const videoRef = useRef(null);
+      
+      const sceneRef = useRef(null);
+      const mainGroupRef = useRef(null);
+      const particlesRef = useRef([]);
+      const imeshRef = useRef({});
+      const dustRef = useRef([]);
+      
+      const textCardMaterialRef = useRef(null);
+      
+      const stateRef = useRef({
+        mode: AppMode.TREE,
+        focusTarget: null,
+        handRotation: { x: 0, y: 0 }
+      });
+
+      const addPhotoToScene = (texture, isTextCard = false) => {
+        if (!mainGroupRef.current) return;
+        const isMobile = window.innerWidth < 768;
+        const scale = isMobile ? 0.8 : 1.0;
+        const frameW = 3.2 * scale, frameH = 3.2 * scale, depth = 0.2 * scale;
+        const geoFrame = new THREE.BoxGeometry(frameW, frameH, depth);
+        const matRedMetal = new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.2, metalness: 1.0 });
+        
+        const matPhoto = new THREE.MeshStandardMaterial({ 
+          map: texture, 
+          roughness: 0.5, 
+          color: 0x888888 
+        });
+        
+        if (isTextCard) {
+          textCardMaterialRef.current = matPhoto;
+        }
+
+        const mats = [matRedMetal, matRedMetal, matRedMetal, matRedMetal, matPhoto, matRedMetal];
+        const mesh = new THREE.Mesh(geoFrame, mats);
+        mainGroupRef.current.add(mesh);
+        particlesRef.current.push(new PhotoParticleImpl(mesh));
+      };
+
+      useImperativeHandle(ref, () => ({
+        addPhoto: (file) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            if (ev.target?.result && mainGroupRef.current) {
+              const result = ev.target.result;
+              new THREE.TextureLoader().load(result, (t) => {
+                t.colorSpace = THREE.SRGBColorSpace;
+                addPhotoToScene(t);
+              });
+            }
+          };
+          reader.readAsDataURL(file);
+        },
+        updateText: (line1, line2) => {
+          if (textCardMaterialRef.current) {
+            const newTex = createDefaultPhotoTexture(line1, line2);
+            textCardMaterialRef.current.map = newTex;
+            textCardMaterialRef.current.needsUpdate = true;
+          }
+        }
+      }));
+
+      useEffect(() => {
+        if (!containerRef.current || !videoRef.current) return;
+        const isMobile = window.innerWidth < 768;
+
+        // --- INIT THREE.JS ---
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 0.8; 
+        
+        containerRef.current.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        sceneRef.current = scene;
+        scene.background = new THREE.Color(0x000000);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const aspect = window.innerWidth / window.innerHeight;
+        const baseDist = aspect < 1 ? 70 : 50; 
+        const dist = Math.max(50, baseDist / aspect);
+        camera.position.set(0, 0, dist);
+
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
+        const composer = new EffectComposer(renderer);
+        const renderPass = new RenderPass(scene, camera);
+        composer.addPass(renderPass);
+        
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.3, 0.5, 0.85);
+        composer.addPass(bloomPass);
+        const outputPass = new OutputPass();
+        composer.addPass(outputPass);
+
+        const ambientLight = new THREE.AmbientLight(0x550000, 0.5); 
+        scene.add(ambientLight);
+        
+        const innerLight = new THREE.PointLight(0xff0000, 2, 50); 
+        innerLight.position.set(0, 5, 0);
+        scene.add(innerLight);
+        
+        const spotRed = new THREE.SpotLight(0xff0000, 150);
+        spotRed.position.set(30, 40, 40);
+        spotRed.angle = Math.PI / 6;
+        spotRed.penumbra = 1;
+        scene.add(spotRed);
+        
+        const spotRed2 = new THREE.SpotLight(0xff2222, 100);
+        spotRed2.position.set(-30, 20, -30);
+        spotRed2.angle = Math.PI / 4;
+        scene.add(spotRed2);
+
+        const mainGroup = new THREE.Group();
+        mainGroupRef.current = mainGroup;
+        scene.add(mainGroup);
+
+        // --- ASSETS & PARTICLES ---
+        const geoHeart = createHeartGeometry();
+        
+        const matRed = new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.2, metalness: 0.8 }); 
+        const matDarkRed = new THREE.MeshStandardMaterial({ color: 0x550000, roughness: 0.1, metalness: 0.9 }); 
+        const matPink = new THREE.MeshStandardMaterial({ color: 0xff3333, roughness: 0.3, metalness: 0.5 }); 
+        const matGold = new THREE.MeshStandardMaterial({ color: 0xff0000, roughness: 0.1, metalness: 1.0 }); 
+        const matWhite = new THREE.MeshStandardMaterial({ color: 0xffcccc, roughness: 0.1, metalness: 0.2, emissive: 0x330000 }); 
+        
+        const matSnow = new THREE.PointsMaterial({ 
+          color: 0xffcccc, 
+          map: createSnowTexture(),
+          transparent: true, 
+          opacity: 0.9, 
+          size: isMobile ? 0.4 : 0.6,
+          sizeAttenuation: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending
+        });
+
+        const counts = { heartRed: 0, heartPink: 0, heartGold: 0, heartDark: 0, heartWhite: 0 };
+        const particleData = [];
+
+        for (let i = 0; i < CONFIG.particleCount; i++) {
+            const rand = Math.random();
+            let type = 'HEART';
+            let category;
+            
+            if (rand < 0.4) category = 'heartRed';
+            else if (rand < 0.65) category = 'heartPink';
+            else if (rand < 0.8) category = 'heartDark';
+            else if (rand < 0.9) category = 'heartGold';
+            else category = 'heartWhite';
+
+            counts[category]++;
+            particleData.push({ type, category });
+        }
+
+        const imesh = {
+          heartRed: new THREE.InstancedMesh(geoHeart, matRed, counts.heartRed),
+          heartPink: new THREE.InstancedMesh(geoHeart, matPink, counts.heartPink),
+          heartDark: new THREE.InstancedMesh(geoHeart, matDarkRed, counts.heartDark),
+          heartGold: new THREE.InstancedMesh(geoHeart, matGold, counts.heartGold),
+          heartWhite: new THREE.InstancedMesh(geoHeart, matWhite, counts.heartWhite)
+        };
+        
+        imeshRef.current = imesh;
+        Object.values(imesh).forEach(m => mainGroup.add(m));
+
+        const currentIndices = { heartRed: 0, heartPink: 0, heartGold: 0, heartDark: 0, heartWhite: 0 };
+        particleData.forEach(p => {
+            const idx = currentIndices[p.category]++;
+            particlesRef.current.push(new InstancedParticle(p.type, p.category, idx));
+        });
+
+        addPhotoToScene(createDefaultPhotoTexture('LOVE', 'YOU'), true);
+
+        const geoDust = new THREE.BufferGeometry();
+        const posArray = new Float32Array(CONFIG.dustCount * 3);
+        for(let i=0; i<CONFIG.dustCount * 3; i++) {
+            posArray[i] = (Math.random() - 0.5) * 80;
+            posArray[i+1] = (Math.random() - 0.5) * 60;
+            posArray[i+2] = (Math.random() - 0.5) * 60;
+        }
+        geoDust.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+        const dustMesh = new THREE.Points(geoDust, matSnow);
+        mainGroup.add(dustMesh);
+        
+        for (let i = 0; i < CONFIG.dustCount; i++) {
+            dustRef.current.push({
+                idx: i,
+                speed: 0.05 + Math.random() * 0.1,
+                wobbleSpeed: 1 + Math.random() * 2,
+                wobbleAmp: 0.02 + Math.random() * 0.05
+            });
+        }
+
+        // --- ANIMATION LOOP ---
+        const clock = new THREE.Clock();
+        const dummy = new THREE.Object3D();
+        
+        const heartXOffset = isMobile ? 12 : 18;
+        const heartOffsets = [
+            new THREE.Vector3(-heartXOffset, 0, 0),
+            new THREE.Vector3(0, 2, -5),
+            new THREE.Vector3(heartXOffset, 0, 0)
+        ];
+
+        let animationFrameId;
+        
+        const animate = () => {
+          const delta = clock.getDelta();
+          const time = Date.now() * 0.001;
+          const state = stateRef.current;
+          const particles = particlesRef.current;
+
+          if (state.mode === AppMode.TREE) {
+            particles.forEach(p => {
+              if (p instanceof InstancedParticle) {
+                const u = p.angleOffset + time * 0.1; 
+                const v = p.t * Math.PI; 
+
+                let scale = isMobile ? 0.52 : 0.75; 
+                
+                if (p.heartIndex !== 1) {
+                  scale *= 0.65;
+                }
+                
+                const hx = 16 * Math.pow(Math.sin(u), 3) * Math.sin(v);
+                const hy = (13 * Math.cos(u) - 5 * Math.cos(2*u) - 2 * Math.cos(3*u) - Math.cos(4*u)) * Math.sin(v);
+                const hz = 6 * Math.cos(v);
+
+                const offset = heartOffsets[p.heartIndex];
+
+                const rotY = time * 0.2 + (p.heartIndex * Math.PI / 3); 
+                
+                const rhx = hx * Math.cos(rotY) - hz * Math.sin(rotY);
+                const rhz = hx * Math.sin(rotY) + hz * Math.cos(rotY);
+
+                p.targetPos.set(
+                    rhx * scale + offset.x,
+                    hy * scale + offset.y,
+                    rhz * scale + offset.z
+                );
+
+              } else if (p instanceof PhotoParticleImpl) {
+                 const offset = heartOffsets[1]; 
+                 const hoverY = Math.sin(time) * 0.5;
+                 p.targetPos.set(offset.x, offset.y + hoverY, offset.z + 2);
+              }
+            });
+          } else if (state.mode === AppMode.SCATTER) {
+             particles.forEach(p => {
+                const r = 8 + Math.sin(p.angleOffset * 10) * 12;
+                const theta = p.angleOffset + time * 0.2;
+                const phi = p.t * Math.PI * 2;
+                p.targetPos.set(
+                    r * Math.sin(theta) * Math.cos(phi),
+                    r * Math.sin(theta) * Math.sin(phi),
+                    r * Math.cos(theta)
+                );
+             });
+          } else if (state.mode === AppMode.FOCUS) {
+              if (!state.focusTarget) {
+                const photos = particles.filter(p => p.type === 'PHOTO');
+                if (photos.length > 0) {
+                  state.focusTarget = photos[Math.floor(Math.random() * photos.length)];
+                } else {
+                  state.mode = AppMode.TREE;
+                }
+              }
+              particles.forEach(p => {
+                 if (p === state.focusTarget) {
+                   p.targetPos.set(0, 2, 35);
+                 } else {
+                   const r = 30 + (1-p.t) * 10;
+                   const theta = p.angleOffset + time * 0.05;
+                   p.targetPos.set(
+                     r * Math.cos(theta),
+                     -10 + p.t * 50,
+                     r * Math.sin(theta) - 20
+                   );
+                 }
+              });
+          }
+
+          particles.forEach(p => {
+            if (p instanceof InstancedParticle) {
+               p.currentPos.lerp(p.targetPos, delta * 2.0);
+               dummy.position.copy(p.currentPos);
+               
+               let targetScale = p.baseScale;
+               if (state.mode === AppMode.FOCUS) targetScale = p.baseScale * 0.5;
+               p.currentScale += (targetScale - p.currentScale) * (delta * 2);
+               dummy.scale.setScalar(p.currentScale);
+
+               if (state.mode === AppMode.TREE) {
+                 dummy.rotation.set(0,0,0);
+                 dummy.lookAt(p.targetPos.x, p.targetPos.y, 50); 
+                 dummy.rotation.x += Math.PI; 
+                 dummy.rotation.y += time + p.index; 
+               } else {
+                 p.rotX += p.velocity.x; p.rotY += p.velocity.y;
+                 dummy.rotation.set(p.rotX, p.rotY, p.rotZ);
+               }
+               
+               dummy.updateMatrix();
+               imesh[p.meshName].setMatrixAt(p.index, dummy.matrix);
+            } else if (p instanceof PhotoParticleImpl) {
+               p.update(delta, time, state.mode, state.focusTarget);
+            }
+          });
+
+          Object.values(imesh).forEach(m => m.instanceMatrix.needsUpdate = true);
+
+          // Dust Animation
+          const dustPos = dustMesh.geometry.attributes.position.array;
+          dustRef.current.forEach(d => {
+             let x = dustPos[d.idx * 3];
+             let y = dustPos[d.idx * 3 + 1];
+             
+             y -= d.speed;
+             x += Math.sin(time * d.wobbleSpeed) * d.wobbleAmp;
+             
+             if (y < -30) y = 30;
+             
+             dustPos[d.idx * 3] = x;
+             dustPos[d.idx * 3 + 1] = y;
+          });
+          dustMesh.geometry.attributes.position.needsUpdate = true;
+
+          mainGroup.rotation.y += (state.handRotation.y - mainGroup.rotation.y) * 0.1;
+          mainGroup.rotation.x += (state.handRotation.x - mainGroup.rotation.x) * 0.1;
+
+          composer.render();
+          animationFrameId = requestAnimationFrame(animate);
+        };
+
+        const handleResize = () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          
+          const isPortrait = camera.aspect < 1;
+          const baseDist = isPortrait ? 70 : 50;
+          const dist = Math.max(50, baseDist / camera.aspect);
+          camera.position.set(0, 0, dist);
+          
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          composer.setSize(window.innerWidth, window.innerHeight);
+        };
+
+        window.addEventListener('resize', handleResize);
+
+        // --- VISION SETUP ---
+        let handLandmarker = null;
+        let webcamRunning = false;
+        let lastVideoTime = -1;
+        let handLostCount = 0;
+        let visionFrameId;
+
+        const setupVision = async () => {
+          try {
+            const vision = await FilesetResolver.forVisionTasks(
+              "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
+            );
+            handLandmarker = await HandLandmarker.createFromOptions(vision, {
+              baseOptions: {
+                modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+                delegate: "GPU"
+              },
+              runningMode: "VIDEO",
+              numHands: 1
+            });
+
+            if (videoRef.current) {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                videoRef.current.srcObject = stream;
+                videoRef.current.onloadeddata = () => {
+                  webcamRunning = true;
+                  predictWebcam();
+                  onLoadComplete();
+                  animate(); 
+                };
+            }
+          } catch (err) {
+            console.error("Vision Error", err);
+            onLoadComplete();
+            animate();
+          }
+        };
+
+        const predictWebcam = () => {
+          if (handLandmarker && webcamRunning && videoRef.current) {
+             if (videoRef.current.currentTime !== lastVideoTime) {
+                lastVideoTime = videoRef.current.currentTime;
+                const results = handLandmarker.detectForVideo(videoRef.current, performance.now());
+                
+                if (results.landmarks && results.landmarks.length > 0) {
+                   processGestures(results.landmarks[0]);
+                   handLostCount = 0;
+                } else {
+                   stateRef.current.handRotation.x *= 0.95;
+                   stateRef.current.handRotation.y *= 0.95;
+                   
+                   handLostCount++;
+                   if (handLostCount > 10 && stateRef.current.mode !== AppMode.TREE) {
+                     stateRef.current.mode = AppMode.TREE;
+                   }
+                }
+             }
+          }
+          visionFrameId = requestAnimationFrame(predictWebcam);
+        };
+
+        const processGestures = (landmarks) => {
+           const thumb = landmarks[4];
+           const index = landmarks[8];
+           const wrist = landmarks[0];
+           const tips = [landmarks[8], landmarks[12], landmarks[16], landmarks[20]];
+
+           // Pinch
+           const pinchDist = Math.hypot(thumb.x - index.x, thumb.y - index.y, thumb.z - index.z);
+           if (pinchDist < 0.05) {
+             if (stateRef.current.mode !== AppMode.FOCUS) {
+               stateRef.current.mode = AppMode.FOCUS;
+               stateRef.current.focusTarget = null;
+             }
+           }
+
+           let avgDist = 0;
+           tips.forEach(t => {
+             avgDist += Math.hypot(t.x - wrist.x, t.y - wrist.y, t.z - wrist.z);
+           });
+           avgDist /= 4;
+
+           if (avgDist < 0.25 && pinchDist >= 0.05) {
+              stateRef.current.mode = AppMode.TREE;
+           }
+           if (avgDist > 0.4) {
+              stateRef.current.mode = AppMode.SCATTER;
+           }
+
+           const palm = landmarks[9];
+           stateRef.current.handRotation.y = (palm.x - 0.5) * 2;
+           stateRef.current.handRotation.x = (palm.y - 0.5) * 2;
+        };
+
+        setupVision();
+
+        return () => {
+          window.removeEventListener('resize', handleResize);
+          if (containerRef.current && renderer.domElement) {
+            containerRef.current.removeChild(renderer.domElement);
+          }
+          renderer.dispose();
+          cancelAnimationFrame(animationFrameId);
+          cancelAnimationFrame(visionFrameId);
+          
+          if (videoRef.current && videoRef.current.srcObject) {
+            const stream = videoRef.current.srcObject;
+            stream.getTracks().forEach(track => track.stop());
+          }
+        };
+      }, [onLoadComplete]);
+
+      return (
+        <React.Fragment>
+          <div ref={containerRef} className="fixed left-0 top-0 h-full w-full z-0" />
+          <div className="absolute bottom-2 right-2 opacity-0 pointer-events-none">
+            <video ref={videoRef} autoPlay playsInline muted />
+          </div>
+        </React.Fragment>
+      );
+    });
+
+    HolographicTree.displayName = 'HolographicTree';
+
+    // ----------------------------------------------------------------------
+    // MAIN APP COMPONENT
+    // ----------------------------------------------------------------------
+    const App = () => {
+      const [loading, setLoading] = useState(true);
+      const [uiHidden, setUiHidden] = useState(false);
+      const treeRef = useRef(null);
+
+      const handleLoadComplete = () => {
+        setLoading(false);
+      };
+
+      const handleUpload = (file) => {
+        if (treeRef.current) {
+          treeRef.current.addPhoto(file);
+        }
+      };
+
+      const handleUpdateText = (line1, line2) => {
+        if (treeRef.current && treeRef.current.updateText) {
+          treeRef.current.updateText(line1, line2);
+        }
+      };
+
+      useEffect(() => {
+        const handleDoubleClick = () => {
+          setUiHidden(prev => !prev);
+        };
+        document.addEventListener('dblclick', handleDoubleClick);
+        return () => document.removeEventListener('dblclick', handleDoubleClick);
+      }, []);
+
+      return (
+        <div className="relative h-screen w-screen overflow-hidden bg-black text-red-50 font-serif selection:bg-red-700 selection:text-white">
+          <UIOverlay 
+            isLoading={loading} 
+            isHidden={uiHidden} 
+            onUpload={handleUpload} 
+            onUpdateText={handleUpdateText}
+          />
+          <HolographicTree 
+            ref={treeRef}
+            onLoadComplete={handleLoadComplete} 
+          />
+        </div>
+      );
+    };
+
+    // ----------------------------------------------------------------------
+    // MOUNT
+    // ----------------------------------------------------------------------
+    const rootElement = document.getElementById('root');
+    const root = createRoot(rootElement);
+    root.render(
+      <React.StrictMode>
+        <App />
+      </React.StrictMode>
+    );
+  </script>
+</body>
+</html>
